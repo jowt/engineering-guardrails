@@ -2,8 +2,8 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <absolute_repo_path> <project_key> [project_name]"
-  echo "Example: $0 /Users/josephwright/repos/notion notion"
+  echo "Usage: $0 <repo_path> <project_key> [project_name]"
+  echo "Example: $0 ~/repos/my-service my-service"
   exit 1
 fi
 
@@ -31,16 +31,23 @@ fi
 
 cd "$REPO_PATH"
 
+DEFAULT_EXCLUSIONS="**/node_modules/**,**/dist/**,**/build/**,**/coverage/**,**/.next/**,**/.turbo/**,**/*.min.js,**/*.d.ts"
+LAYOUT_ARGS=()
+if [[ -f sonar-project.properties ]]; then
+  echo "Using layout from $REPO_PATH/sonar-project.properties"
+else
+  echo "No sonar-project.properties; scanning the whole repository with default exclusions"
+  LAYOUT_ARGS=(-Dsonar.sources=. -Dsonar.exclusions="$DEFAULT_EXCLUSIONS" -Dsonar.sourceEncoding="UTF-8")
+fi
+
 echo "Running Sonar scan for $PROJECT_KEY on $REPO_PATH"
 
 sonar-scanner \
   -Dsonar.projectKey="$PROJECT_KEY" \
   -Dsonar.projectName="$PROJECT_NAME" \
   -Dsonar.projectBaseDir="$REPO_PATH" \
-  -Dsonar.sources=. \
-  -Dsonar.host.url="http://localhost:9000" \
+  -Dsonar.host.url="${SONAR_HOST_URL:-http://localhost:9000}" \
   -Dsonar.token="$SONAR_TOKEN" \
-  -Dsonar.sourceEncoding="UTF-8" \
-  -Dsonar.exclusions="**/node_modules/**,**/dist/**,**/build/**,**/coverage/**,**/.next/**,**/.turbo/**,**/*.min.js"
+  ${LAYOUT_ARGS[@]+"${LAYOUT_ARGS[@]}"}
 
-echo "Scan complete. Review at http://localhost:9000/dashboard?id=$PROJECT_KEY"
+echo "Scan complete. Review at ${SONAR_HOST_URL:-http://localhost:9000}/dashboard?id=$PROJECT_KEY"

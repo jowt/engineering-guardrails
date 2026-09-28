@@ -1,6 +1,6 @@
 # Local SonarQube (One-Stop Quality Gate)
 
-Use this setup to analyze any repository under `~/repos` for:
+Use this setup to analyze any repository for:
 
 - code smells
 - security hotspots/issues
@@ -40,9 +40,10 @@ export SONAR_TOKEN=<token>
 ## Scan any repository
 
 ```bash
-./scripts/scan-repo.sh /Users/josephwright/repos/notion notion
-./scripts/scan-repo.sh /Users/josephwright/repos/nsure-async-kata nsure-async-kata
+./scripts/scan-repo.sh ~/repos/my-service my-service
 ```
+
+If the target repo has a `sonar-project.properties`, the scan uses its source, test and exclusion layout; otherwise it scans the whole repo with default exclusions. Set `SONAR_HOST_URL` to use a server other than `http://localhost:9000`.
 
 ## Stop SonarQube
 
@@ -52,6 +53,6 @@ export SONAR_TOKEN=<token>
 
 ## Notes
 
-- For best results, each target repo should include a tuned `sonar-project.properties`.
-- Use `templates/sonar-project.properties.template` as the baseline.
-- You can wire the same scan into CI once local quality gate behavior is validated.
+- Give each target repo a tuned `sonar-project.properties`; `scripts/bootstrap-repo.sh` seeds it from `templates/sonar-project.properties.template`.
+- Gate policy (what blocks) lives in `docs/quality_gates_and_ratchets.md`.
+- The Postgres credentials in `docker-compose.yml` are local-only defaults; do not expose this stack beyond localhost.
