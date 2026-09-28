@@ -1,6 +1,6 @@
 # Standard Documentation Tree Template
 
-Use this structure in each repository:
+Use this structure in each repository, scaled to its size:
 
 ```text
 docs/
@@ -43,9 +43,15 @@ docs/
 - `docs/testing/`
 - `docs/operations/`
 
+Add directories only when the repository has that concern; an empty tree is noise.
+
 ## Update rules
 
 - API contract changed → update `docs/api/`
-- Architecture changed → add ADR + update architecture docs
+- Architecture, persistence, protocol, observability strategy or shared-package ownership changed → add an ADR and update architecture docs
 - Alerting/SLO changed → update `docs/observability/`
 - Deployment behavior changed → update operations docs
+
+## ADR minimum sections
+
+Context, Decision, Alternatives considered, Consequences, Rollout and rollback.

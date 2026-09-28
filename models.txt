@@ -1,78 +1,39 @@
-# models.txt — AI Coding Guardrails (Global)
+# models.txt — Engineering guardrails digest for humans and AI agents
 
-Use these rules for any AI-assisted coding task in repositories under `~/repos`.
+The non-negotiables. Each line links to the guide that owns the detail.
+Docs live in docs/ next to this file.
 
-## 1) Core Engineering Principles
+## Structure (docs/coding_guidelines_master.md)
+- One owner per contract, state transition, policy constant, artifact and lifecycle.
+- Pure policy separate from effects; effects behind narrow ports wired at one composition root.
+- Dependencies point one way. No new import cycles, no cross-capability private imports.
+- Deep modules with small public APIs. No generic utils/common/shared dumping grounds.
+- Refactors are clean cuts: migrate callers, delete the old path. No shims, aliases or forwarding facades.
+- DRY by meaning: merge the same invariant, keep different semantics separate.
+- Preserve digests, ordering, serialized shapes, error classes/messages and refusal order when refactoring.
 
-1. Build for correctness first, then maintainability, then performance.
-2. Prefer explicitness over cleverness.
-3. Keep changes minimal, reversible, and test-backed.
-4. Preserve backwards compatibility unless a deliberate breaking change is approved.
-5. Refactor duplicated logic into shared modules to prevent drift.
+## Types (docs/typescript_type_discipline.md, docs/assertion_burndown_playbook.md)
+- Construct values; do not assert them. `unknown` only at ingress, followed by a decoder.
+- No `any`, no casts (`as T`, `as unknown as T`), no non-null `!`, no result-only generics.
+- Fix the missing guarantee upstream in the owner type (non-empty arrays, discriminated unions, required options).
+- Validators return what they prove. Predicates and `asserts` functions are proof claims: minimise them.
 
-## 2) Type Safety and Contracts
+## Tests (docs/testing_standards.md)
+- Never weaken a test to go green. Tests are strict-typed.
+- Hermetic: no git-ignored config or runtime artifacts; paths via fileURLToPath/resolve.
+- Characterise before moving numeric, durable or digest-visible logic.
 
-1. No `any` in production code.
-2. APIs must be strictly typed end-to-end (request, response, errors, events).
-3. Runtime validation is required at trust boundaries (external input, queue payloads, webhooks).
-4. Schemas are single-source-of-truth and should generate or validate API types.
-5. Fail fast with typed domain errors.
+## Gates (docs/quality_gates_and_ratchets.md)
+- Lint, typecheck, discipline ledgers and import graph gate every commit, chained with `&&`.
+- Debt ledgers only go down; strict mode reports until zero.
+- Focused checks first; one heavy gate at a time on constrained hosts.
 
-## 3) Observability (OpenTelemetry Standard)
+## Delivery (docs/agentic_delivery.md)
+- AI-generated code meets the same bar. Parallel lanes get separate worktrees and non-overlapping files.
+- Independent review for authority, money, settlement and recovery paths.
+- Never report queued work as done or an estimate as an observation.
+- Stop only processes you started, by exact PID.
 
-1. Instrument all services with OpenTelemetry (traces, metrics, logs correlation).
-2. Every request/task must produce a trace/span context.
-3. Logs must include trace correlation (`trace_id`, `span_id`, `service.name`, environment).
-4. Do not log secrets, PII, or tokens.
-5. Use structured JSON logs and consistent field naming.
-
-## 4) Shared Libraries and Reuse
-
-1. Shared concerns (logging, retries, clients, schema utils, error handling) belong in shared libraries.
-2. Avoid copy-paste across services.
-3. If consumed by multiple services and not tightly coupled, version with SemVer.
-4. Publish clear changelogs and migration notes for breaking changes.
-
-## 5) Testing Standards
-
-1. Unit tests: fast, deterministic, isolated.
-2. Integration tests: real boundaries between components (DB, queue, HTTP), realistic behavior.
-3. Smoke tests: short, critical-path health validation post-deploy.
-4. Mock only true externals; avoid over-mocking internal logic.
-5. No forced passing tests (e.g., weakening assertions to green builds).
-6. Tests must close resources and leave no open handles.
-
-## 6) Security and Reliability
-
-1. Apply least privilege for credentials and IAM.
-2. Enforce idempotency for retried operations.
-3. Use circuit breaking/timeouts/retries with jittered backoff.
-4. Validate and sanitize untrusted input.
-5. Pin and audit dependencies.
-
-## 7) Documentation and Decisions
-
-1. Record architecture decisions in ADR format.
-2. Keep docs synchronized with behavior and contracts.
-3. Maintain a standard docs tree per repository.
-4. Include runbooks for on-call and incident response.
-
-## 8) Code Quality Gates
-
-1. Lint, typecheck, test, coverage, and duplication checks required in CI.
-2. Use SonarQube for local + CI code smell, security, and duplication analysis.
-3. Set explicit quality gates and fail builds on violations.
-
-## 9) Tooling and Research
-
-1. Use Context7 to retrieve latest official package documentation before implementation changes.
-2. Prefer official libraries and established ecosystem patterns over custom reinvention.
-
-## 10) Review Checklist (Must Pass)
-
-- Strict typing preserved (`any` not introduced).
-- Observability added/updated with trace-log correlation.
-- Repeated logic consolidated in shared modules.
-- Tests added/updated at correct levels.
-- Coverage and quality gates pass.
-- Docs and ADRs updated for architecture/contract changes.
+## Operations (docs/observability_otel_playbook.md)
+- Correlated OTel traces, metrics and logs; telemetry cannot affect behaviour.
+- Timeouts, bounded jittered retries and idempotency on every external call. No secrets or PII in logs.

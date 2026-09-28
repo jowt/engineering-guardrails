@@ -1,450 +1,77 @@
-# Comprehensive Coding Standards and Guardrails
+# Engineering Doctrine
 
-## Purpose
+Language-neutral rules for structure, dependencies, refactoring and change safety. Language-specific detail lives in the focused guides linked from the [README](../README.md).
 
-This document defines standards for building and operating large, complex, AI-assisted software systems with high reliability, maintainability, and safety.
+## 1. Boundaries and ownership
 
-It is intended to be referenced by every repository in `~/repos`.
+- Give every contract, state transition, policy constant, durable artifact and lifecycle resource exactly one owner. *Two owners drift.*
+- Separate pure domain policy and deterministic computation from effects (filesystem, database, network, clock, process, timers). *Pure code is testable and replayable.*
+- Reach effects through narrow ports owned by the consumer; wire concrete adapters only at the composition root. *Effects stay swappable and visible.*
+- Each executable has one composition root and one constructed service graph. Laziness belongs at that outer boundary. *Parallel default graphs hide real wiring.*
 
----
+## 2. One-way dependencies
 
-## 1) Architecture and Decoupling Standards
+- Entrypoints and composition may depend on services and adapters; services and adapters depend on contracts and pure domain logic; never the reverse.
+- No new import cycles and no expansion of existing ones. Target: zero cycles, zero cross-capability private imports.
+- Interact with another capability through its public facade or an explicit port, never its private files.
+- Keep dependency selection visible to the import graph, including delayed loading and worker executors. Do not pass module paths through runtime data for test injection; use a separate test composition entrypoint.
+- Enforce all of this with an import-graph check (see [quality_gates_and_ratchets.md](quality_gates_and_ratchets.md)).
 
-### 1.1 Design for explicit boundaries
+## 3. Deep modules
 
-Use clear layers:
+- Prefer cohesive modules with small, stable public APIs that hide substantial implementation. *Callers should not need the whole subsystem in their head.*
+- Treat very long files as a smell: they usually hide several owners or lifecycles. Split along those lines, not arbitrarily.
+- Treat functions over ~10 lines as a review trigger, not a mandate. A long function with one cohesive responsibility may stay.
+- Do not split a tangled function into thin helpers that share the same state; extract the most stable responsibility behind a testable seam.
+- Use a class when it owns state, invariants or a lifecycle, not as a namespace.
+- Do not create generic `common`, `utils` or domain-wide `shared` packages. A shared kernel is justified only for one cohesive, capability-neutral concept with identical semantics for every user.
 
-- `domain` (pure business logic)
-- `application/service` (orchestration/use cases)
-- `integration/infrastructure` (DB, queues, APIs)
-- `interface/handler` (HTTP/webhook/CLI entrypoints)
+## 4. No refactor scar tissue
 
-**Rule:** domain logic must not import infrastructure concerns.
+- Treat an internal refactor as a clean cut: migrate callers, tests, fixtures and docs in the same change, then delete the old path.
+- No compatibility aliases, re-export-only wrappers, forwarding facades, fallback constructors or dynamic-import indirection kept to reduce migration effort.
+- Retain compatibility only for a demonstrated external published contract, immutable persisted historical data, or a real provider difference. Such a path is versioned, one-way, read-only where possible, fails closed, owned, time-bounded and closed to new consumers.
+- Temporary migration allowances are exact, owned, time-limited and unable to grow.
 
-### 1.2 Dependency inversion
+## 5. Semantic DRY
 
-- Depend on interfaces/ports, not concrete adapters.
-- Compose implementations at startup (`container`, factory, DI setup).
+- Merge duplication when two implementations enforce the same invariant and must evolve together.
+- Keep code separate when similar mechanics differ in authority, timing, error, durability or replay semantics.
+- Do not collapse distinct digests, hashes, cache keys or artifact-specific validators into one generic abstraction.
+- Cross-repo reuse goes into a versioned library only when the concept is genuinely shared; publish it with SemVer, a changelog and migration notes for majors.
 
-### 1.3 Anti-patterns to avoid
+## 6. Refactor safely
 
-- “God services” with mixed concerns.
-- Shared mutable global state.
-- Hidden side effects in utility functions.
+- Reproduce user-visible behaviour before changing it.
+- Add characterisation or golden tests before moving safety-critical, numerical, durable or digest-visible logic.
+- Preserve serialised schemas, canonical ordering, digests, error codes and messages, refusal order, clock boundaries and RNG draw order unless the task changes that contract.
+- Keep refactors behaviour-preserving and separate from policy changes.
+- Leave each touched area cleaner (Boy Scout Rule) without unrelated rewrites.
 
-### 1.4 Good example
+## 7. External calls and security
 
-- `TaskService` depends on `TaskRepository` interface.
-- `PostgresTaskRepository` implements interface.
-- Unit tests use in-memory stub repository.
+- Every external call has a finite timeout, bounded retries with jittered exponential backoff, and idempotency for retried writes.
+- Retry transient failures (network, 429, 503, timeout); do not retry validation, auth or contract errors.
+- Validate all untrusted input at the boundary (see the decoder rules in [typescript_type_discipline.md](typescript_type_discipline.md)).
+- Never commit or log secrets or PII; use least privilege; pin and audit dependencies.
 
----
+## 8. Numerical and data correctness
 
-## 2) Strict Typing and API Contracts
+- For any changed numerical path, document units, domain, rounding, boundary and missing-data behaviour.
+- Keep numeric refactors bit-identical unless the change is intended and tested.
+- Keep distinct outcomes distinct: missing data, zero, estimated and observed values are not interchangeable.
 
-### 2.1 No `any`
+## 9. Documentation and decisions
 
-- `any` is prohibited in production code.
-- Use `unknown` + explicit narrowing when needed.
+- Update docs with behaviour and contract changes; record architectural decisions as ADRs. See [doc_tree_template.md](doc_tree_template.md).
 
-### 2.2 Strict compiler settings
+## Definition of done
 
-For TypeScript:
-
-- `"strict": true`
-- `"noUncheckedIndexedAccess": true`
-- `"exactOptionalPropertyTypes": true`
-- `"noImplicitOverride": true`
-
-### 2.3 Typed APIs at compile-time + runtime
-
-- Define schema once (e.g., Zod/JSON Schema/OpenAPI).
-- Generate or derive types from schema.
-- Validate at trust boundaries.
-
-### 2.4 Bad vs good
-
-**Bad:**
-- Accept `req.body` as implicit shape.
-- Cast with `as SomeType` without validation.
-
-**Good:**
-- Parse/validate payload with schema.
-- Use resulting inferred type through service layer.
-
----
-
-## 3) DRY, Shared Libraries, and Drift Prevention
-
-### 3.1 Shared concerns must be centralized
-
-Create shared libraries for:
-
-- logging
-- OTel setup and helpers
-- retry/backoff/circuit breaker policies
-- standard HTTP client wrappers
-- schema definitions and contract helpers
-- common domain error types
-
-### 3.2 Refactor trigger
-
-If logic appears in 2+ services and is expected to evolve, move it to shared package immediately.
-
-### 3.3 Drift prevention controls
-
-- Single-source schema packages.
-- Golden integration tests for shared clients.
-- Deprecation policy and migration guide for shared APIs.
-
----
-
-## 4) Versioning and Change Management (SemVer)
-
-### 4.1 When to SemVer
-
-Use SemVer for any package that is:
-
-- consumed by multiple repositories,
-- released independently,
-- not tightly coupled to a single deploy unit.
-
-### 4.2 SemVer rules
-
-- MAJOR: breaking API/behavior change
-- MINOR: backward-compatible feature
-- PATCH: backward-compatible bugfix
-
-### 4.3 Release hygiene
-
-- changelog required
-- migration notes required for MAJOR
-- automated compatibility checks in CI when possible
-
----
-
-## 5) Observability (Hardened OTel Standard)
-
-### 5.1 Baseline
-
-All services must emit:
-
-- traces (distributed)
-- metrics (SLIs/SLO monitoring)
-- structured logs with trace correlation
-
-### 5.2 Required log fields
-
-At minimum:
-
-- `timestamp`
-- `level`
-- `message`
-- `service.name`
-- `service.version`
-- `deployment.environment`
-- `trace_id`
-- `span_id`
-- `request_id` (if applicable)
-
-### 5.3 Trace propagation
-
-- Use W3C Trace Context (`traceparent`, `tracestate`).
-- Preserve context across async boundaries, worker queues, and message buses.
-
-### 5.4 Span design
-
-- Use meaningful span names (`http.request`, `db.query`, `notion.sync`).
-- Add semantic attributes (endpoint, status code, retry count, target system).
-- Record exceptions on spans with typed error classes.
-
-### 5.5 Metrics design
-
-Track:
-
-- request rate
-- latency (`p50`, `p95`, `p99`)
-- error rate
-- saturation (CPU/memory/queue depth)
-
-### 5.6 Hardened practices
-
-- Sampling strategy documented per environment.
-- Redaction policy for logs and spans.
-- Correlation IDs generated at ingress if missing.
-- Alert routes tied to SLO burn rates.
-- Runbooks linked from alerts.
-
-### 5.7 What “good” looks like
-
-Given an incident, an engineer can:
-
-1. find alert,
-2. jump to trace,
-3. pivot to correlated logs,
-4. identify failing dependency and retry behavior,
-5. determine blast radius within minutes.
-
----
-
-## 6) Retry, Timeouts, and External Client Safety
-
-### 6.1 Standard client policy
-
-Shared client wrappers must enforce:
-
-- finite timeout per call
-- bounded retries with exponential backoff + jitter
-- idempotency awareness
-- circuit breaking for repeated failures
-
-### 6.2 Anti-patterns
-
-- infinite retries
-- no timeout (hung resources)
-- retrying non-idempotent writes without idempotency key
-
-### 6.3 Classification
-
-- Retryable: transient network, 429, 503, timeout
-- Non-retryable: validation, auth, 4xx contract errors (except throttling)
-
----
-
-## 7) Testing Standards
-
-## 7.1 Unit tests
-
-### Good unit tests
-
-- deterministic and fast (<100ms typical)
-- test one behavior at a time
-- assert outcomes, not implementation details
-- include edge cases and failure paths
-
-### Bad unit tests
-
-- over-mocking internal collaborators
-- fragile expectations on call order with no value
-- broad assertions that always pass
-- sleeping/time-based flakiness
-
-## 7.2 Integration tests
-
-Use for boundary behavior:
-
-- API handlers + service + real DB (or realistic test container)
-- queue producer + consumer flow
-- outbound client with contract test double
-
-Must verify:
-
-- serialization formats
-- schema compatibility
-- transactionality and idempotency
-- retries and timeout behavior
-
-## 7.3 Smoke tests
-
-Short post-deploy checks for critical user paths:
-
-- health endpoint reachable
-- primary write/read workflow works
-- key dependency integration alive
-
-## 7.4 Test hygiene
-
-- no open handles
-- no hidden test order dependencies
-- isolate test data by namespace/id
-- execute in parallel safely
-
-## 7.5 Coverage
-
-Coverage is a signal, not the goal.
-
-Recommended defaults:
-
-- Lines: 85%+
-- Branches: 75%+
-- Critical modules: higher thresholds with mutation testing where practical
-
-Never write low-value tests only to increase coverage percentage.
-
----
-
-## 8) Styling and Consistency
-
-### 8.1 Enforced formatting
-
-- single formatter (e.g., Prettier)
-- single linter config per language
-- import/order and naming rules automated
-
-### 8.2 Naming conventions
-
-- `*Service`, `*Repository`, `*Client` suffixes for role clarity
-- `Result`/`Error` naming for typed outcomes
-- avoid abbreviations unless domain-standard
-
-### 8.3 File organization
-
-- co-locate tests with module or under mirrored `tests/` tree
-- keep modules small and focused
-- avoid circular imports
-
----
-
-## 9) Security and Compliance Basics
-
-- Never commit secrets.
-- Use secret managers and environment injection.
-- Validate all external inputs.
-- Enforce least privilege.
-- Log security-relevant events without exposing sensitive fields.
-- Keep dependency scanning active.
-
----
-
-## 10) Documentation Standards and ADRs
-
-### 10.1 Documentation obligations
-
-Every non-trivial change should update at least one of:
-
-- behavior docs
-- API contract docs
-- runbook
-- ADR (if architectural)
-
-### 10.2 ADR requirement
-
-Create an ADR when you change:
-
-- architecture boundaries
-- persistence strategy
-- protocol/contract standards
-- observability strategy
-- shared package ownership or versioning policy
-
-### 10.3 ADR minimum sections
-
-- Context
-- Decision
-- Alternatives considered
-- Consequences (pros/cons)
-- Rollout and rollback plan
-
----
-
-## 11) Suggested Documentation Tree
-
-See dedicated template: `docs/doc_tree_template.md`.
-
----
-
-## 12) Quality Gates and Static Analysis
-
-### 12.1 Mandatory CI gates
-
-- lint
-- typecheck
-- unit tests
-- integration tests (where applicable)
-- coverage threshold
-- SonarQube quality gate
-
-### 12.2 SonarQube quality profile suggestions
-
-- block on new critical security issues
-- block on increased code duplication in new code
-- block on maintainability regressions
-
-### 12.3 Local development gate
-
-Before PR, run local equivalent of CI checks.
-
----
-
-## 13) AI-Specific Engineering Guardrails
-
-- AI-generated code must meet same standards as hand-written code.
-- Generated code requires schema + tests + observability.
-- Do not accept generated code with hidden `any` or disabled lint/type checks.
-- Treat AI as accelerator, not authority.
-
----
-
-## 14) Context7 Usage Standard
-
-Before changing package usage:
-
-1. consult latest official docs via Context7,
-2. verify version-specific APIs,
-3. prefer stable patterns from official guidance,
-4. document major usage changes in ADR/decision log.
-
----
-
-## 15) Pull Request Definition of Done
-
-A PR is complete only if all are true:
-
-- strict typing preserved; no new `any`
-- duplication reduced or justified
-- OTel traces/metrics/log correlation present
-- tests added/updated and stable
-- no open handles in tests
-- coverage/quality gates pass
-- docs and ADR updated where needed
-- migration notes included for breaking/shared changes
-
----
-
-## 16) Practical “Bad vs Good” Quick Examples
-
-### Example A: logging
-
-**Bad:** plain text logs with no trace id.
-
-**Good:** structured JSON log with `trace_id`, `span_id`, service metadata, and redacted sensitive fields.
-
-### Example B: shared retry policy
-
-**Bad:** each service defines its own retry rules.
-
-**Good:** shared library `@org/retry-policy` with centralized defaults and overrides.
-
-### Example C: schema ownership
-
-**Bad:** request payload interface manually duplicated across repos.
-
-**Good:** schema package exports runtime validators and inferred compile-time types.
-
-### Example D: testing
-
-**Bad:** unit test mocks every internal function and asserts call count only.
-
-**Good:** unit test exercises real logic path and asserts domain output/error semantics.
-
----
-
-## 17) Adoption Roadmap
-
-1. Apply `models.txt` and PR checklist in all repos.
-2. Introduce strict typing and remove existing `any` debt incrementally.
-3. Standardize observability fields and OTel bootstrap.
-4. Extract shared libs for logging/retry/schema/client wrappers.
-5. Activate SonarQube local scans + CI quality gates.
-6. Normalize docs tree and ADR workflows.
-
----
-
-## 18) Non-Negotiable Rules
-
-- No untyped production code paths.
-- No non-correlated logs in request workflows.
-- No silent retries without policy.
-- No duplicated cross-service logic when shared lib is appropriate.
-- No forced green tests.
-- No undocumented breaking changes.
+- Responsibilities and ownership in the touched code are clearer than before.
+- No new cycle, cross-capability private import, effect leak or compatibility shim.
+- No new cast, `any`, non-null assertion or proof debt; ratchets lowered where debt was paid.
+- Duplication consolidated behind its owner or deliberately kept with distinct semantics.
+- Tests exercise public behaviour and the new seam; none were weakened.
+- Lifecycle, failure and shutdown behaviour remain explicit and fail closed where required.
+- Focused tests and the gates in [quality_gates_and_ratchets.md](quality_gates_and_ratchets.md) pass.
+- Docs and architecture metadata reflect any changed public boundary.
