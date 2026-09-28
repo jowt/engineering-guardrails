@@ -1,25 +1,20 @@
 #!/usr/bin/env bash
+# Bootstrap every git repository that is a sibling of this guardrails repository.
+# Skips non-repositories (node_modules, worktree containers) and hidden directories.
 set -euo pipefail
 
-ROOT_REPOS="/Users/josephwright/repos"
-GUARDRAILS_REPO="$ROOT_REPOS/engineering-guardrails"
+GUARDRAILS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_REPOS="${1:-$(dirname "$GUARDRAILS_REPO")}"
 BOOTSTRAP_SCRIPT="$GUARDRAILS_REPO/scripts/bootstrap-repo.sh"
 
-if [[ ! -x "$BOOTSTRAP_SCRIPT" ]]; then
-  echo "Error: bootstrap script missing or not executable: $BOOTSTRAP_SCRIPT"
-  exit 1
-fi
-
-for dir in "$ROOT_REPOS"/*; do
-  [[ -d "$dir" ]] || continue
+for dir in "$ROOT_REPOS"/*/; do
+  dir="${dir%/}"
   name="$(basename "$dir")"
-
-  if [[ "$name" == "engineering-guardrails" || "$name" == .* ]]; then
-    continue
-  fi
+  [[ "$dir" == "$GUARDRAILS_REPO" || "$name" == .* ]] && continue
+  [[ -e "$dir/.git" ]] || continue
 
   echo "Bootstrapping $name"
   "$BOOTSTRAP_SCRIPT" "$dir"
 done
 
-echo "Done. All repos under $ROOT_REPOS have standards pointers."
+echo "Done. Repositories under $ROOT_REPOS point at $GUARDRAILS_REPO."

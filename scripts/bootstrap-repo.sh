@@ -1,81 +1,40 @@
 #!/usr/bin/env bash
+# Point a repository at these guardrails.
+# Always regenerates ENGINEERING_STANDARDS.md (owned by the guardrails).
+# Creates AGENTS.md, CLAUDE.md and sonar-project.properties only when absent,
+# so repository-specific instructions are never overwritten.
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <absolute_repo_path>"
-  echo "Example: $0 /Users/josephwright/repos/notion"
+  echo "Usage: $0 <repo_path>"
   exit 1
 fi
 
-TARGET_REPO="$1"
+TARGET_REPO="$(cd "$1" && pwd)"
 GUARDRAILS_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TEMPLATES="$GUARDRAILS_REPO/templates"
 
-if [[ ! -d "$TARGET_REPO" ]]; then
-  echo "Error: target repo not found: $TARGET_REPO"
-  exit 1
-fi
+render() {
+  local template="$1" destination="$2"
+  local escaped="${GUARDRAILS_REPO//&/\\&}"
+  sed "s|__GUARDRAILS_REPO__|${escaped//|/\\|}|g" "$template" > "$destination"
+}
 
-cat > "$TARGET_REPO/ENGINEERING_STANDARDS.md" <<EOF
-# Engineering Standards Reference
+create_if_absent() {
+  local template="$1" name="$2"
+  if [[ -e "$TARGET_REPO/$name" ]]; then
+    echo "$name exists, left unchanged. Ensure it references ENGINEERING_STANDARDS.md."
+  else
+    render "$template" "$TARGET_REPO/$name"
+    echo "Created $name."
+  fi
+}
 
-This repository follows centralized standards from:
+render "$TEMPLATES/ENGINEERING_STANDARDS.md.template" "$TARGET_REPO/ENGINEERING_STANDARDS.md"
+echo "Wrote ENGINEERING_STANDARDS.md."
 
-- $GUARDRAILS_REPO/models.txt
-- $GUARDRAILS_REPO/docs/coding_guidelines_master.md
-- $GUARDRAILS_REPO/docs/observability_otel_playbook.md
-- $GUARDRAILS_REPO/docs/doc_tree_template.md
-
-## Required PR confirmations
-
-- Strict typing preserved; no new any.
-- OTel observability and trace/log correlation preserved.
-- Duplicate logic avoided; shared libraries used where applicable.
-- Tests added/updated (unit/integration/smoke as relevant).
-- Docs/ADR updated for architecture/contract changes.
-EOF
-
-cat > "$TARGET_REPO/AGENT.md" <<EOF
-# Agent Instructions
-
-This repository uses centralized engineering guardrails.
-
-Primary local reference:
-
-- ENGINEERING_STANDARDS.md
-
-Central source-of-truth:
-
-- $GUARDRAILS_REPO/models.txt
-- $GUARDRAILS_REPO/docs/coding_guidelines_master.md
-- $GUARDRAILS_REPO/docs/observability_otel_playbook.md
-- $GUARDRAILS_REPO/docs/doc_tree_template.md
-
-When making changes in this repository, follow ENGINEERING_STANDARDS.md first,
-then the central guardrails above for detailed principles and policies.
-EOF
-
-cat > "$TARGET_REPO/CLAUDE.md" <<EOF
-# Claude Instructions
-
-See AGENT.md for the canonical agent instructions in this repository.
-
-Primary local reference:
-
-- ENGINEERING_STANDARDS.md
-
-Central source-of-truth:
-
-- $GUARDRAILS_REPO/models.txt
-- $GUARDRAILS_REPO/docs/coding_guidelines_master.md
-- $GUARDRAILS_REPO/docs/observability_otel_playbook.md
-- $GUARDRAILS_REPO/docs/doc_tree_template.md
-EOF
-
-if [[ ! -f "$TARGET_REPO/sonar-project.properties" ]]; then
-  cp "$GUARDRAILS_REPO/templates/sonar-project.properties.template" "$TARGET_REPO/sonar-project.properties"
-  echo "Created sonar-project.properties template in target repo."
-else
-  echo "sonar-project.properties already exists, skipped."
-fi
+create_if_absent "$TEMPLATES/AGENTS.md.template" AGENTS.md
+create_if_absent "$TEMPLATES/CLAUDE.md.template" CLAUDE.md
+create_if_absent "$TEMPLATES/sonar-project.properties.template" sonar-project.properties
 
 echo "Bootstrapped standards in: $TARGET_REPO"

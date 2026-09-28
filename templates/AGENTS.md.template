@@ -1,0 +1,7 @@
+# Agent Instructions
+
+Follow `ENGINEERING_STANDARDS.md`, which points at the shared engineering guardrails.
+
+## Repository-specific rules
+
+<!-- Add only what differs from or tightens the shared guardrails: commands, gates, owners, paths. -->
