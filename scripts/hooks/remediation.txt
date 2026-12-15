@@ -1,0 +1,20 @@
+# Rule name (as it appears in tool output) <TAB> guidance appended when it fires.
+# Add a line whenever an agent "fixes" a rule the wrong way twice.
+max-lines-per-function	A long function is a reason to look, not to split. Split only if it mixes levels or owns two decisions; otherwise add blank lines between gather, decide and act. Each new unit must own a decision, a lifecycle or hidden work.
+max-lines	A long file is a reason to look. Find the owners of its jobs; never cut it at an arbitrary line.
+complexity	Find the decision hiding in the branches: extract it as a pure function with a name, or replace repeated checks on one state with a union or state machine.
+max-params	Pass a named options object, or look for the type those values form together.
+no-nested-ternary	Use plain branches, a switch, or a small named function.
+no-explicit-any	Parse the value with a schema, or type it from where it is made. Use unknown and narrow if truly unknown.
+consistent-type-assertions	No casts: take the type from where the value is made, or parse it.
+no-non-null-assertion	If it cannot be null here, make the type say so; otherwise handle the null.
+no-floating-promises	Await it, return it, or hand it to an owner that tracks it. Never fire and forget.
+not-to-unresolvable	The import path is wrong or the module moved; update the import, never add a re-export.
+no-circular	A cycle means two units share knowledge. Move the shared rule to the lower one or a leaf both import.
+CA1502	Find the decision hiding in the branches and extract it with a name; do not split by line count.
+S3776	Cognitive complexity is a reason to look. Flatten with guard clauses and name the decisions.
+S138	A long method is a reason to look, not to split. Split only by ownership.
+SA1513	Add a blank line after the closing brace, between steps.
+SA1516	Separate members with a blank line.
+MethodLength	A long method is a reason to look, not to split. Split only by ownership.
+CyclomaticComplexity	Name the decision in the branches; replace repeated state checks with a sealed type or state machine.

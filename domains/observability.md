@@ -1,8 +1,7 @@
-# Observability Playbook (OpenTelemetry)
+# Observability (OpenTelemetry)
 
-## Goal
-
-Provide a hardened, implementation-oriented OTel standard for services in `~/repos`.
+The telemetry standard for backend services. The service-level rules it serves are in [services](services.md#observability).
+Apply it in proportion: instrument what someone will use to answer a question.
 
 ---
 
@@ -22,7 +21,7 @@ Attach these resource attributes at startup:
 
 - `service.name`
 - `service.version`
-- `deployment.environment`
+- `deployment.environment.name` (older semantic conventions: `deployment.environment`)
 - `service.namespace` (if applicable)
 
 Attach these log fields per event:
@@ -44,12 +43,14 @@ Attach these log fields per event:
 
 ### Outbound HTTP
 
-- Inject W3C context on every call.
+- Inject W3C context on every call to your own services.
+- Send no trace headers to third-party sites.
 
 ### Async/Queue workflows
 
 - Carry context fields in message metadata.
 - Restore context before processing consumer spans.
+- Store the context with outbox entries, so a relayed message continues the trace of the write that caused it.
 
 ---
 
@@ -65,8 +66,9 @@ Good examples:
 
 ### Add meaningful attributes
 
-- `http.method`, `http.route`, `http.status_code`
-- `db.system`, `db.operation`, `db.statement` (sanitized)
+- `http.request.method`, `http.route`, `http.response.status_code`
+- `db.system.name`, `db.operation.name`, `db.query.text` (sanitized)
+- Use the names from the semantic-conventions version your SDK ships; older ones used `http.method`, `db.statement` and similar.
 - `retry.count`, `retry.max`, `timeout.ms`
 
 ### Record errors correctly
@@ -124,9 +126,9 @@ Recommended initial SLO indicators:
 
 - Dev/local: high sampling (often 100%)
 - Staging: moderate sampling
-- Prod: head sampling baseline + tail sampling for errors/high latency if supported
+- Prod: tail sampling in the collector for errors and high latency, with a lower baseline rate. Head sampling decides before the outcome is known, so it can't keep "all errors"; if you head-sample, sample at a rate that leaves the tail sampler something to keep.
 
-Always sample:
+With tail sampling, keep:
 
 - error traces
 - latency outliers
