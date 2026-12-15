@@ -38,6 +38,141 @@ Use clear layers:
 - `PostgresTaskRepository` implements interface.
 - Unit tests use in-memory stub repository.
 
+### 1.5 Deep modules, layered depth
+
+A module's **interface** is everything a caller must know to use it: signature, parameters, errors, side effects, and observable behaviour such as caching or consistency. Its **implementation** is everything it does for them. Prefer **deep** modules: a small interface in front of substantial functionality. Avoid **shallow** modules whose interface is nearly as complex as what they do.
+
+Apply this recursively. Code should get deeper from the edges inward:
+
+- The entrypoint (route, handler, CLI command) is small and reads clearly.
+- It calls a service or use case that reads as a short sequence of steps: "do A, do B, then do and return C".
+- Each step is itself a deep module that can be opened one folder deeper, where the same pattern repeats.
+- At every level, a reader can understand the unit without opening the level below. They stop at whatever depth answers their question.
+
+**Shape:**
+
+```text
+api/
+  router.ts                 -> one endpoint; calls resolveArticle()
+  resolveArticle/
+    index.ts                -> fetchSource(); extract(); publish()
+    fetchSource/
+      index.ts              -> small exported surface
+      retry.ts              -> private detail
+    extract/
+    publish/
+    shared/                 -> used only by fetchSource and extract, so it lives here
+```
+
+**Rules:**
+
+1. **Single level of abstraction per unit.** A function either coordinates steps or does detailed work, not both. Do not mix "do A, B, C" with string parsing or SDK calls in the same body.
+2. **Each layer must change the vocabulary.** For example, HTTP becomes domain operations, which become storage or client calls. A layer that only forwards calls in the same terms (a pass-through) is shallow. Merge it into its neighbour.
+3. **Dependencies form a tree, not a web.** Imports go down into a module's own children or up to a shared ancestor's `shared/` area. Never import a sibling branch's internals. No cycles (see 8.3).
+4. **Place shared code at the lowest common ancestor of its users.** Put it as close as possible to where it is used, and no closer. Promote it upward only when a new user outside that subtree appears. Across services, the common ancestor is a shared package (see 3.1–3.2).
+5. **Shared code is a leaf in the dependency graph.** It sits higher in the folder tree but lower in the dependency graph. It must never import the modules that use it.
+6. **Split by knowledge, not by time order.** If `fetch`, `parse`, and `write` all need to know the same format, splitting by step leaks that format into every branch. Give each design decision (format, protocol, key scheme, status rule) exactly one owner.
+7. **Absorb complexity rather than export it.** Prefer sensible defaults to configuration, and define errors out of existence where safe (for example, deleting a missing key succeeds). Each exception or option a caller must handle is part of the interface.
+8. **Hide mechanism, not behaviour.** Caching, retries, failure memoisation, ordering, and eventual consistency are part of the contract even when their implementation is hidden. Document them at the interface, and make their effects visible in errors and telemetry.
+
+**Bad:**
+
+```ts
+// Route mixes orchestration, parsing, retry logic and storage details.
+router.post('/articles/:id', async (req, res) => {
+  const raw = await fetchWithRetry(`${CMS_URL}/a/${req.params.id}`, { retries: 3 });
+  const html = raw.body.replace(/<script[\s\S]*?<\/script>/g, '');
+  const title = html.match(/<h1>(.*?)<\/h1>/)?.[1] ?? '';
+  await dynamo.send(new PutCommand({ TableName: 'articles', Item: { id: req.params.id, title, html } }));
+  res.json({ id: req.params.id, title });
+});
+```
+
+**Good:**
+
+```ts
+// router.ts: one level, HTTP vocabulary only.
+router.post('/articles/:id', async (req, res) => {
+  const article = await resolveArticle(ArticleId.parse(req.params.id));
+  res.json(toArticleResponse(article));
+});
+
+// resolveArticle/index.ts: one level, domain steps only.
+export const resolveArticle = async (id: ArticleId): Promise<Article> => {
+  const source = await fetchSource(id);
+  const article = extract(source);
+  return publish(article);
+};
+```
+
+**Checks:**
+
+- Could a caller use this module correctly from its signature and a two-line doc comment?
+- If this module were inlined into its callers, would they become noticeably more complex? If not, it is shallow.
+- Does any piece of knowledge appear in more than one branch? If so, it has no single owner.
+- Does any import cross between sibling branches or form a cycle?
+- What hidden behaviour will a caller eventually be surprised by, and is it documented?
+
+**Trade-offs to watch:**
+
+- Deep is not the same as large. A big module with a wide interface is just big.
+- Do not add a layer that hides nothing. Every extra file and folder must buy a real abstraction.
+- Deep interfaces are bets on callers' needs. While a domain is still unclear, prefer small explicit pieces that are cheap to rearrange.
+- Behaviour hidden behind one entrypoint is harder to debug. Keep the internal parts deep and individually testable, rather than one large function.
+
+### 1.6 Folder layout is part of the design
+
+The folder tree is how a reader sees the module tree. Treat it as part of the deep-module design from the first line, not as tidy-up for later. Otherwise the interfaces end up deep while the folders stay flat, and the codebase still reads as flat.
+
+**Rules:**
+
+1. **Reshape, then extend.** Never add a feature to a module that is still flat. Give it its layout first, then add to it.
+2. **Depth follows the call tree.** A folder's `index.ts` reads as a short story in that folder's vocabulary. Its steps are child folders, and their mechanisms sit a level further down. Expect two to four levels where knowledge nests, and fewer where it doesn't.
+3. **No flat middles.** Check flatness at every level, not just the top. Keep about **seven or fewer direct entries** (files plus child folders) per folder, all at one level of abstraction. A folder with more must show that none of its entries share a sub-secret, or be split.
+4. **Each folder hides one secret** and names it in one line at the top of its `index.ts`, for example "the artifact key grammar" or "the acquire race loop". A folder that hides nothing is folded into its parent.
+5. **Ownership stays with the owner.** Shared *owner-neutral* code goes to the lowest common ancestor's `shared/`, which is a leaf. A *domain concept* stays with the module that owns it, even when a second module uses it (grants stay in `access/`, even when search also needs them). The consumer reaches it through the owner's `index.ts`, by an **explicitly declared, acyclic** edge.
+6. **Allowed imports**, so the tree is enforceable:
+   - files in the same folder;
+   - immediate children's `index.ts`;
+   - any ancestor's `shared/`;
+   - contracts, clients and packages;
+   - declared consumer-to-owner edges.
+7. **Infrastructure lives with what it serves.** An adapter goes inside the module that owns its port, in a technology-named subfolder (`items/dynamo/`, `artifacts/s3/`), not in one global `adapters/` folder.
+8. **The composition root builds only process-scoped clients and wires the programs.** Modules assemble their own internals, and resources with their own lifecycle (connection pools, worker threads) stay with their owner.
+9. **No barrels.** An `index.ts` exports only that module's own surface. Published package entrypoints are preserved.
+
+**Enforce it in CI.** Generate dependency-cruiser rules per owning directory (`from.path` for its files, `to.pathNot` for the allowed edges in rule 6). Keep `tsPreCompilationDeps` on. Check `shared/` folders and pure modules against an allowlist. Constructors and leaked public types that import rules can't see are left to review.
+
+**Example: a deep path reads as a sentence of nested vocabulary.**
+
+```text
+sources/accept/replan/ordering.ts
+```
+
+That reads: metadata sources → the accept use case → re-planning after a lost write guard → the ordering-evidence rule.
+
+### 1.7 Classes or functions
+
+- **Use a class** when a module holds state, has a lifecycle, or passes the same dependencies to every step.
+  - The constructor takes one named, typed dependencies object.
+  - Public methods are the module's operations, and private `#` methods are its steps.
+  - A parent wires its children by constructing them. Prefer composition to inheritance.
+- **Use functions** when a module turns input into output: policy, plans, key grammars, mappings, schemas. A class there only adds ceremony.
+
+**Smells that mean a class is missing:**
+- free functions that all take `deps`, `engine` or `ctx` first;
+- hand-written method tables that forward each call;
+- closures holding timers, maps or flags;
+- factories returning object literals for components with dependencies.
+
+**Don't:**
+- prefix interfaces with `I`;
+- wrap every call in try/catch only to rethrow;
+- grow god classes (over about 200 lines usually means a sub-module is hiding inside);
+- read `process.env` in constructors.
+
+**Keep** discriminated-union results instead of throwing for expected outcomes.
+
 ---
 
 ## 2) Strict Typing and API Contracts
@@ -56,13 +191,47 @@ For TypeScript:
 - `"exactOptionalPropertyTypes": true`
 - `"noImplicitOverride": true`
 
-### 2.3 Typed APIs at compile-time + runtime
+### 2.3 Represent absence in the type system
+
+Do not use sentinel strings, empty arrays, zero values, or placeholder objects to mean "not available" unless that value is valid domain data.
+
+For optional scalar outputs, return `undefined` or a typed nullable/result shape instead of returning `''` and requiring downstream filtering.
+
+**Bad:**
+
+```ts
+const getLabel = (item?: Item): string => {
+  if (!item) {
+    return '';
+  }
+
+  return item.label ?? '';
+};
+```
+
+**Good:**
+
+```ts
+const getLabel = (item?: Item): string | undefined => {
+  return item?.label;
+};
+```
+
+When callers need display text, convert absence at the UI boundary:
+
+```ts
+const label = getLabel(item) ?? 'Unknown';
+```
+
+**Rule:** if callers must filter out empty strings or other sentinel values before using a result, the producing function's return type is probably wrong.
+
+### 2.4 Typed APIs at compile-time + runtime
 
 - Define schema once (e.g., Zod/JSON Schema/OpenAPI).
 - Generate or derive types from schema.
 - Validate at trust boundaries.
 
-### 2.4 Bad vs good
+### 2.5 Bad vs good
 
 **Bad:**
 - Accept `req.body` as implicit shape.
@@ -286,12 +455,71 @@ Never write low-value tests only to increase coverage percentage.
 - `*Service`, `*Repository`, `*Client` suffixes for role clarity
 - `Result`/`Error` naming for typed outcomes
 - avoid abbreviations unless domain-standard
+- **Names are for people.** A new joiner should be able to guess what is in a file from its path, without knowing any architecture pattern.
+- **Name a file for the main thing it defines:** `artifacts/objectStore.ts`, not `artifacts/port.ts`. Write it in its folder's vocabulary.
+- **Avoid pattern jargon and catch-all names** for files and folders: `port`, `adapter`, `impl`, `manager`, `helpers`, `utils`, `common`, `misc`, `base`, `core`, `types`. The exceptions are a few widely understood names used the same way everywhere: `index`, `shared`, `testing`, `http`, `config`, `main`, and technology folders such as `dynamo/` and `s3/`.
+- **Don't stutter:** avoid `queue/queue.ts`; name the specific thing instead.
+- **Use verbs for use-case folders** (`accept/`, `reconvert/`) and **nouns for concepts** (`artifacts/`, `identity/`).
+- **Open every module's `index.ts` with one plain-English line** saying what it does for its caller.
+
+**Inside the code:**
+
+- **Use one word per concept across the whole system, and one concept per word.**
+  - If *outcome*, *result*, *answer*, *decision* and *verdict* all appear, either give each a distinct, defined meaning or keep one.
+  - Keep a glossary of the domain terms the code coins. A coined word that isn't in the glossary isn't allowed.
+- **Name things for what they are in the domain,** in the words a reader of the product would use (an article, a page, a feed), not in the words of the code's mechanics (membership, item, port).
+  - Check new names against the wider codebase's vocabulary. Reuse its words, and don't give an existing word a new meaning.
+  - Avoid words a technology or upstream provider already uses for something else (a DynamoDB *item*, a feed's *renditions*).
+  - A name that says how something is stored or triggered (a backing service, "fallback") is wrong when it can change or has more than one trigger. Name the thing instead (the stored copy).
+- **Name classes and types as nouns for what they are.** Avoid `Manager`, `Helper`, `Util`, `Data`, `Info` and `Impl`.
+- **Name functions for what they do:**
+  - verb phrases for actions (`claimUrl`, `publishRendition`);
+  - a consistent form such as `xOf(y)` for pure derivations, but only when the noun explains itself;
+  - questions for predicates (`isExpired`, `hasClaim`).
+- **Start booleans with `is`, `has`, `can` or `should`, and keep them positive.** Avoid negated flags; use a union state instead.
+- **Name variables for what the value means:**
+  - include units in numeric names (`timeoutMs`, `ttlSeconds`);
+  - avoid abbreviations beyond domain-standard ones;
+  - use single letters only in tiny lambdas and loop indexes.
+- **Use one discriminant name per family of tagged unions** (`kind` for shapes, `status` for lifecycle), with plain-word tag values.
+- **Wire and persisted names are a contract, so don't rename them in place:** API fields, error codes, log events, database attributes, storage keys and environment variables. Rename them only through a versioned migration.
 
 ### 8.3 File organization
 
-- co-locate tests with module or under mirrored `tests/` tree
-- keep modules small and focused
-- avoid circular imports
+- mirror unit tests under `test/`; a unit test may import a private file from its corresponding folder
+- keep wire and persistence pins, goldens and system tests together at the package boundary, not split across implementation folders
+- production code never imports a test kit or fake
+- keep modules focused, with small interfaces (implementations may be substantial; see 1.5)
+- lay out folders as a tree with no flat middles (see 1.6)
+- avoid circular imports and sibling-to-sibling imports of internals (see 1.5–1.6)
+
+### 8.4 Visual weight
+
+Readability depends on how dense each line is, as well as on structure.
+
+- **Separate the steps of a function with a blank line**: gather (read inputs and state), act (decide and do), react (write, notify, return).
+- **Name intermediate values** rather than nesting calls three deep.
+- **Name object types that recur.** Don't repeat the same inline anonymous type across signatures.
+- **No nested ternaries.**
+- **Name an inline callback that contains a try/catch**, so the call site reads as one line.
+- **Put one parameter per line** when a signature is long. Use at most four parameters; beyond that, pass a named options object.
+- **Use one small helper for repeated conditional spreads** (`...(x === undefined ? {} : { x })`), placed at the right `shared/` level.
+- **Use tooling for the rest:** formatter print width about 120, and lint `max-len` about 140 for code, `max-params` 4 and `max-lines-per-function` 40.
+
+```ts
+// Gather, act, react: three groups, no line doing two jobs.
+async #write(base: StoredItem | null, next: MetadataView, guard: Guard): Promise<MetadataView | null> {
+    const updatedAt = this.#clock.now().toISOString();
+    const state = { ...next, status: overallStatus(next), updatedAt };
+    const outbox = this.#outboxEvent(base, next, guard, updatedAt);
+
+    const result = await this.#table.write(buildWrite({ sourceId: next.sourceId, state, guard, outbox }));
+    if (!result.ok) return null;
+
+    if (outbox) this.#notifyOutbox(next.sourceId);
+    return readStoredItem(result.item).view;
+}
+```
 
 ---
 
@@ -392,6 +620,7 @@ A PR is complete only if all are true:
 
 - strict typing preserved; no new `any`
 - duplication reduced or justified
+- new modules are deep and layered (one abstraction level per unit, no pass-through layers, acyclic tree-shaped imports, shared code at the lowest common ancestor; see 1.5)
 - OTel traces/metrics/log correlation present
 - tests added/updated and stable
 - no open handles in tests
