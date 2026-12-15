@@ -7,6 +7,7 @@ The loop for any change, from a one-line fix to a feature. It covers when to sto
 - [1. Orient](#1-orient)
 - [2. Pin what must not change](#2-pin-what-must-not-change)
 - [3. Change in small, separate steps](#3-change-in-small-separate-steps)
+- [No scar tissue](#no-scar-tissue)
 - [When to step back](#when-to-step-back)
 - [Finding a better abstraction](#finding-a-better-abstraction)
 - [4. Prove it and report](#4-prove-it-and-report)
@@ -30,7 +31,38 @@ The loop for any change, from a one-line fix to a feature. It covers when to sto
 - **Keep structure and behaviour in separate commits.** A structural commit moves, renames, extracts or inlines code without changing behaviour, so the tests stay green. A behaviour commit changes what the code does and the tests that describe it. Reviewers read each kind differently.
 - **Tidy first, when it makes the change easier.** If the change would be simple after a small restructure, do that restructure first, as its own commit. Don't reshape a whole module before a bug fix: extract only what the change shows you needs an owner.
 - **Run the fast check after each step,** so a break is found while the cause is still small. Hooks can do this automatically ([tooling](tooling.md#hooks)).
-- **Leave no scar tissue.** When you move something, update every caller. Leave no alias, re-export, "kept for compatibility" shim or commented-out code. The one exception is a name another system or saved data depends on; that changes through a versioned migration.
+- **Leave no scar tissue** (below).
+
+## No scar tissue
+
+**Scar tissue** is what a refactor leaves behind when it moves code but keeps the old shape working. Each piece looks harmless. Together they make a codebase where every path has a detour and nobody knows what's still load-bearing. **Move the seam to the right place, update every caller, and rebuild there.**
+
+**This is scar tissue, so remove it:**
+
+| Left behind | Instead |
+|---|---|
+| A **pass-through** function, class or file that calls the next layer in the same terms: a facade, gateway or adapter that only forwards | Merge it into its neighbour; callers call the real thing |
+| An **alias or re-export** kept so old names or import paths still resolve | Update the imports |
+| A **"kept for compatibility"** wrapper, overload or optional parameter with no outside user | Update the callers and delete it |
+| A **"keep until step N" bridge** in a multi-step refactor | Do the steps so no bridge is needed, or remove it in the same change. A reviewer's "keep X until later" doesn't override this. |
+| **Old code kept to compare against:** a generated copy, a `legacy` path, a `v2` beside a dead `v1` | Pin the behaviour with a test or golden, then delete the old code |
+| **Commented-out code,** and comments or docs naming removed things | Delete them; git keeps history |
+| **A commit and its revert** both left in a branch's history | Rebuild the branch without either, when the branch is unshared |
+
+**This is not scar tissue, so keep it:**
+
+- **A wrapper that changes vocabulary or carries a rule.** For example, a client that turns 404 into `null`, adds a timeout or unwraps an envelope. It passes the [inlining test](../guide/structure.md#a-unit-earns-its-place).
+- **Names another system or saved data depends on:** a published API, a package's entry points, wire fields, storage keys, serialised fields, log events. They change only through a versioned migration, with a "not renamed" entry ([docs](../guide/docs.md#glossary)). Whether a published surface still has a real consumer is the owner's call, so flag it; don't remove it yourself.
+- **Clearly named types,** such as an error class named for its service. Being specific isn't the problem; forwarding is.
+- **A capability with no caller today.** That is [unused, not dead](#scope); ask before removing it.
+
+**Sweep after each structural step,** before you commit:
+
+- search for the old name and path;
+- look for bodies that only call the next layer with the same arguments;
+- look for `legacy`, `compat`, `deprecated`, `old` and "until" in names and comments.
+
+Unused-export tools (`knip`, scalafix `RemoveUnused`, IDE inspections) find some of it. Read their reports; don't delete from them blindly.
 
 ## When to step back
 

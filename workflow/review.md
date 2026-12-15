@@ -48,7 +48,7 @@ Don't read the diff top to bottom. Instead:
 **Structural changes:**
 
 - Is behaviour unchanged? Check timing, failure order, start-up failures, wire shapes and names other systems use.
-- Is there scar tissue: shims, aliases, re-exports or stale comments?
+- Is there scar tissue: pass-throughs, shims, aliases, re-exports, bridges, old code kept for comparison or stale comments? See [No scar tissue](making-a-change.md#no-scar-tissue).
 - Did anything get deleted only for having no caller?
 
 **New units and abstractions:**

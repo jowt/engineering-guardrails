@@ -79,7 +79,7 @@ More: [Testing](guide/testing.md).
 ## Don't
 
 - **Don't split code to meet a number.** Don't add a layer, interface, wrapper or helper that hides nothing.
-- **Don't leave scar tissue.** After an internal move, update the callers and leave no shims, aliases or re-exports. A name outside the repository, such as a published API or saved data, changes only through a migration.
+- **Don't leave scar tissue.** After an internal move, update the callers and leave no pass-throughs, shims, aliases, re-exports, "until step N" bridges or old code kept to compare against. A name outside the repository, such as a published API or saved data, changes only through a migration. See [No scar tissue](workflow/making-a-change.md#no-scar-tissue).
 - **Don't delete a capability just because nothing calls it today.** Ask first.
 - **Don't add gates, harnesses or config the change doesn't need.**
 - **Don't reference tickets, review rounds or plans in code or docs.** Reasons go in the decisions record.
