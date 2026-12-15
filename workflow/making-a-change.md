@@ -24,7 +24,15 @@ The loop for any change, from a one-line fix to a feature. It covers when to sto
 ## 2. Pin what must not change
 
 - **Check that behaviour you are about to move is covered by a test.** If it isn't, add a characterisation test: record what the code does now, even if it looks odd, and keep the oddity until someone decides otherwise.
-- **For structural work, pin the parts that refactors silently change:** timing, failure order, start-up failures and wire shapes. See [testing](../guide/testing.md#races-and-failure-paths).
+- **For structural work, pin the parts that refactors silently change:**
+  - serialised shapes and canonical ordering;
+  - digests and hashes;
+  - error classes, codes and messages;
+  - the order in which refusals are checked;
+  - where the clock is read, and the order of random draws;
+  - timing, failure order and start-up failures.
+
+  Moving code can change any of these while every ordinary test stays green. See [testing](../guide/testing.md#races-and-failure-paths).
 
 ## 3. Change in small, separate steps
 
@@ -49,6 +57,14 @@ The loop for any change, from a one-line fix to a feature. It covers when to sto
 | **Commented-out code,** and comments or docs naming removed things | Delete them; git keeps history |
 | **A commit and its revert** both left in a branch's history | Rebuild the branch without either, when the branch is unshared |
 
+**A compatibility path you must keep** has a reason:
+
+- a published external contract a real consumer uses;
+- immutable historical data;
+- a real difference between providers.
+
+Name that reason in the code. Such a path is versioned, one-way (old in, new out) and read-only where possible. It refuses versions it doesn't support. It fails closed, has a named owner and an end date, and takes no new consumers. A temporary migration allowance is exact (which files, how many), owned and time-limited, and can't grow.
+
 **This is not scar tissue, so keep it:**
 
 - **A wrapper that changes vocabulary or carries a rule.** For example, a client that turns 404 into `null`, adds a timeout or unwraps an envelope. It passes the [inlining test](../guide/structure.md#a-unit-earns-its-place).
@@ -58,7 +74,7 @@ The loop for any change, from a one-line fix to a feature. It covers when to sto
 
 **Sweep after each structural step,** before you commit:
 
-- search for the old name and path;
+- search for the old name and path, including in fixtures, tests and docs;
 - look for bodies that only call the next layer with the same arguments;
 - look for `legacy`, `compat`, `deprecated`, `old` and "until" in names and comments.
 
@@ -101,6 +117,17 @@ Pause the feature work and look at the design when you notice any of these:
 **Before you add an interface, wrapper or utility,** inline it in your head and reread the caller. If the caller reads the same, don't add it.
 
 ## 4. Prove it and report
+
+A change is done when:
+
+- **Ownership is clearer** in the touched code than before.
+- **Nothing new is wrong:** no new cycle, private cross-module import, effect leaking into a pure unit, or compatibility shim; no new cast, `any` or non-null assertion. Ratchets are lowered wherever debt was paid.
+- **Duplication** is merged behind its owner, or deliberately kept because the meanings differ.
+- **Tests** exercise public behaviour and the new seam, and none were weakened.
+- **Lifecycle, failure and shutdown behaviour** are still explicit, and fail closed where they must.
+- **The full check passes,** and the docs reflect any changed public boundary.
+
+To get there:
 
 - **Run the repository's full check.** Format, typecheck, lint, tests and the dependency rules usually run as one command; see [tooling](tooling.md#one-check-command).
 - **Reread the diff as a reviewer would.** Walk the changed use case from its trigger. Look for leftover debug code, stale comments, names that drifted, and tests that can't fail.

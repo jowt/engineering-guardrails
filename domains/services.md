@@ -25,7 +25,7 @@ A test can check that each program has them, and that the program map in the doc
 - **Carry a contract fingerprint** where a contract can't be rolled out readers first, such as a caller that must match one exact version. Then a mismatch is refused before any work starts.
 - **Version everything persisted and on the wire.** Pin it ([testing](../guide/testing.md#pins-and-goldens)).
 - **Version derived data.** When the code that derives stored data changes, bump a version. Records with an older version then recompute lazily on next read, rather than needing a migration. A golden test catches output that changed without a bump.
-- **Version a shared library with SemVer** only when it is released independently to several consumers. A package used inside one repository doesn't need SemVer. Breaking changes come with migration notes.
+- **Version a shared library with SemVer** only when it is released independently to several consumers. A package used inside one repository doesn't need SemVer. Each release has a changelog entry, and breaking changes come with migration notes.
 
 ## Running
 

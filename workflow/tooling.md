@@ -1,6 +1,6 @@
 # Tooling
 
-This page covers what to enforce with tools, what to measure, and what to leave to judgement, and how to wire it so agents get feedback while they work. Per-language tools are in [languages/](../languages/).
+This page covers what to enforce with tools, what to measure, and what to leave to judgement, and how to wire it so agents get feedback while they work. Per-language tools are in [languages/](../languages/README.md).
 
 ## Contents
 
@@ -8,6 +8,8 @@ This page covers what to enforce with tools, what to measure, and what to leave 
 - [Sensors, not targets](#sensors-not-targets)
 - [Messages written for the fixer](#messages-written-for-the-fixer)
 - [One check command](#one-check-command)
+- [Ratchets](#ratchets)
+- [Commit gating](#commit-gating)
 - [Hooks](#hooks)
 - [Cross-language tools](#cross-language-tools)
 - [Review as a sensor](#review-as-a-sensor)
@@ -58,6 +60,23 @@ Every repository has one command that runs all the gates: `npm run check`, `./gr
 - **Full:** everything, including typechecking the whole project, all tests and dependency rules. It runs before reporting done, and in CI.
 
 Write the commands in the repository's `AGENTS.md`, so no agent has to guess them.
+
+## Ratchets
+
+A ratchet lets existing debt stay while forbidding new debt, and makes the debt only ever shrink. Use one when a rule is right but the codebase doesn't meet it yet: typecheck errors, casts, analyser findings.
+
+- **The ledger is committed,** keyed per file, with a count per kind of debt.
+- **It can only go down.** The update command lowers counts to the current values and refuses to raise them.
+- **A strict mode still reports all the remaining debt,** so a green ratchet isn't mistaken for a clean codebase.
+- **Temporary allowances are exact** (file and count), owned and time-limited, and they can't grow.
+- **A deleted or renamed file removes its ledger entry** in the same commit.
+- **Parallel agents don't edit the ledger.** They discard their ledger changes; the lead merges their work in order, reruns the gates and lowers the ledger once.
+
+## Commit gating
+
+- **Chain every gate with `&&`,** for example `lint && typecheck && graph && git commit`. With `;` or a separate command, a commit can land after a failed gate.
+- **Never bypass hooks** (`--no-verify`) to land work.
+- **Rerun the gates after a rebase or cherry-pick.** A clean parent doesn't imply a clean result.
 
 ## Hooks
 
@@ -118,6 +137,7 @@ These work across TypeScript, Java, Scala and C#:
 | **ast-grep** | Gate | Structural search rules with custom messages. Ideal for "never do X here, do Y" rules aimed at agents. |
 | **Semgrep** | Gate | Security and pattern rules; many ready-made rulesets |
 | **gitleaks** | Gate | Secrets in commits |
+| **Lockfiles and a dependency audit:** `npm audit`, OWASP Dependency-Check, `dotnet list package --vulnerable`, Dependabot or Renovate | Gate | Pinned, reproducible dependency resolution, with known-vulnerable versions flagged |
 | **pre-commit** or **lefthook** | Wiring | Runs the fast check on commit for people too |
 | **Mutation testing** (Stryker, Stryker.NET, stryker4s, PIT) | Sensor | Do the tests notice a change? Run it on critical decision code. |
 | **SonarQube** ([sonarqube/](../sonarqube/)) | Sensor | One dashboard for smells, duplication and security across repositories. Use it to explore. Its quality gate is optional and best applied to new code only. |

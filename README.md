@@ -17,6 +17,7 @@ workflow/
   making-a-change.md       the loop; when to step back; finding better abstractions
   rescuing-a-codebase.md   improving tangled code hotspot by hotspot
   review.md                the review walk and questions by kind of change
+  running-agents.md        scoping, parallel lanes, independent review, workstation safety, honest reporting
   claude-and-codex.md      each model's strengths, distilled as instructions for the other
   tooling.md               gates, sensors and judgement; hooks; one check command
 languages/                 typescript.md, java.md, scala.md, csharp.md: settings, tools, idioms
@@ -49,6 +50,7 @@ sonarqube/                 optional local SonarQube, as a sensor
 
 ```bash
 scripts/bootstrap-repo.sh [--hooks] [--sonar] <repo> [<repo>...]
+scripts/bootstrap-repo.sh [--hooks] [--sonar] --siblings     # every git repository beside this one
 ```
 
 The script:
@@ -65,6 +67,11 @@ It never overwrites existing files. If agents run somewhere this repository isn'
 - the best example to copy;
 - what an agent can't learn by reading the code.
 
+**Once per repository:**
+
+- make the PR template name the definition of done ([making a change](workflow/making-a-change.md#4-prove-it-and-report));
+- make branch protection require the same check CI runs.
+
 **For a tangled codebase,** give the agent the brief in [rescuing a codebase](workflow/rescuing-a-codebase.md#brief-for-an-agent).
 
 ## SonarQube (optional)
@@ -78,7 +85,9 @@ A local SonarQube gives one dashboard for smells, duplication and security acros
 
 ## Changing this guide
 
-- **Keep `AGENTS.md` near 100 lines.** New detail goes in a linked page.
+- **Keep `AGENTS.md` to about a screen.** New detail goes in a linked page.
+- **One owner per rule.** State a rule in one page and link to it from the others. Replace superseded text; don't append to it.
+- **Keep page names and headings stable:** other repositories and agent files link to them.
 - **When agents repeat a mistake,** prefer a check with a fix-it message (`scripts/hooks/remediation.txt`, a lint rule, an architecture test) to another line of prose.
 - **When you replace a rule,** record the old rule and the reason in [reference/lessons.md](reference/lessons.md), so it doesn't come back.
 - **Write pages in the present tense,** standalone: no tickets, rounds or plan references.

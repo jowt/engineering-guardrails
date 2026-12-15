@@ -16,6 +16,12 @@ The rules in this guide were settled while building a production multi-service T
 | **"Delete it: nothing calls it"** | Planned capabilities were nearly deleted | Unused is not dead; ask first |
 | **Coverage percentages and duplication gates** | Rewards tests without assertions, and helpers with flags | Coverage and duplication are sensors ([tooling](../workflow/tooling.md)) |
 | **Telemetry parity with an older system** | Grew eight allowances, an AST comparison and a version lockstep, then was scrapped | Instrument what answers a real question |
+| **"Functions over about 10 lines are a review trigger"** (an earlier draft of this guide) | Any number given to an agent becomes a target | Size is a sensor ([tooling](../workflow/tooling.md#sensors-not-targets)) |
+| **Coverage defaults of 85% lines and 75% branches** | Rewards executing code without asserting anything | Coverage is a sensor; mutation testing on decision code |
+| **A generated `ENGINEERING_STANDARDS.md` pointer** in each repository, beside `AGENTS.md` | One more file for an agent to open before the rules | A marked guardrails section inside the repository's own `AGENTS.md` |
+| **"No domain-wide `shared` packages"** | Content Store's shared packages work well as leaves at the lowest common owner | Shared code at the lowest common ancestor; it never imports its users |
+| **A fixed docs tree and numbered ADRs in every repository** | Empty directories and ceremony that scales with nothing | Keep the docs a reader needs; one decisions record edited in place ([docs](../guide/docs.md)) |
+| **A public facade between every pair of sibling modules, and a hand-written port for every effect** | Forwarding layers that hide nothing | Explicit, acyclic imports from the owner; narrow types derived from the concrete class |
 | **Cheaper models as implementers** | They looped on fixes. Most smoke-test failures were faithful builds of spec gaps. | A strong model implements; a different model reviews; a person decides |
 
 ## Lessons about process

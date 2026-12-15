@@ -1,6 +1,6 @@
 # Structure
 
-How to decide what is a unit, where it lives, and what it may depend on. Examples are in TypeScript. For other languages, see [languages/](../languages/).
+How to decide what is a unit, where it lives, and what it may depend on. Examples are in TypeScript. For other languages, see [languages/](../languages/README.md).
 
 ## Contents
 
@@ -117,6 +117,8 @@ A newcomer should find the same four things in every executable:
 | **Composition** | Builds the long-lived parts once (clients, pools, workers) and wires them together | Makes decisions |
 | **Binding** (`app`, routes, handlers) | Maps each trigger (route, message, command, input event) to one use case | Contains the use case |
 
+**The consumer names what it needs; composition supplies it.** A use case declares the operations it calls, for example as a `Pick` of the concrete class. Composition builds and passes them, and owns any lazy construction. There is one service graph per process, not a second graph built implicitly where it is first used.
+
 **Config decides; code receives.** Code never switches infrastructure by checking an environment flag. It is handed the thing to use.
 
 A library has none of these doors. A game has them too, in its own shape: see [Unity](../domains/unity.md#the-doors-in-a-game).
@@ -133,15 +135,17 @@ A library has none of these doors. A game has them too, in its own shape: see [U
 
 ## What may depend on what
 
-- **No cycles,** at any level.
+- **No cycles,** at any level. In a legacy graph, fail on any new cycle, and on growth of an existing one.
 - **Siblings may import each other** where that makes the code easier to follow. Only a cycle is forbidden.
 - **Ownership stays with the owner.** A domain concept stays in the module that owns it, even when another module uses it. The consumer imports it from the owner by an explicit, acyclic edge.
 - **Shared code goes to the lowest common ancestor of its users,** and is a leaf: it never imports them. Promote it only when a user outside that subtree appears.
 - **Contracts (wire schemas and types) are leaves.** A contract may own the pure business rule that gives its fields meaning, so every caller gets the same answer.
 - **Production code never imports test kits or fakes.**
+- **DRY by meaning, not by appearance.** Merge two pieces of code when they enforce the same rule and must change together. Keep them apart when similar mechanics differ in authority, timing, errors, durability or replay. Never collapse distinct digests, hashes, cache keys or validators into one generic helper.
 - **Duplication across services is evidence to investigate, not an order to share.** Ask who has the authority to change the rule. Share it only when the same owner would change every copy together. A copy owned by two teams is often cheaper than a shared package with two masters.
+- **Keep wiring visible to the import graph,** including lazy loading and worker entry points. Don't pass module paths through runtime data so tests can inject them; give tests their own composition entry point.
 
-Enforce the rules that protect something with a dependency checker in CI. See your [language profile](../languages/). **A rule that guards nothing should fail.** Test that each rule rejects a real forbidden edge, or it may silently match nothing.
+Enforce the rules that protect something with a dependency checker in CI. See your [language profile](../languages/README.md). **A rule that guards nothing should fail.** Test that each rule rejects a real forbidden edge, or it may silently match nothing.
 
 ## Classes or functions
 
@@ -154,6 +158,8 @@ Enforce the rules that protect something with a dependency checker in CI. See yo
 **Use functions** for turning input into output: policy, plans, mappings, key grammars and parsers. A class there only adds ceremony.
 
 **Use a closure** for small wiring, such as a shutdown hook.
+
+**Don't split a tangled function into thin helpers that share the same state.** That spreads the tangle over more names. Extract the most stable responsibility behind a seam you can test, and leave the rest until its owner is clear.
 
 **These smells mean a class is missing:**
 

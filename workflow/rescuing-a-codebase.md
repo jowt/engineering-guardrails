@@ -13,6 +13,7 @@ How to improve a tangled codebase step by step, without a big-bang rewrite. A ty
 - [Step 5: extract and move](#step-5-extract-and-move)
 - [Step 6: re-survey](#step-6-re-survey)
 - [Ratchets for existing code](#ratchets-for-existing-code)
+- [Paying down type debt](#paying-down-type-debt)
 - [Brief for an agent](#brief-for-an-agent)
 
 ## The shape of the work
@@ -26,7 +27,7 @@ Work one hotspot at a time, in small commits, with the game or app working after
 
 ## Step 0: a check you can run
 
-Before changing anything, make sure one command builds the code and runs the tests that exist, even if there are only a few. Add the formatter and analysers in **report** mode, not failing mode. See [tooling](tooling.md) and your [language profile](../languages/).
+Before changing anything, make sure one command builds the code and runs the tests that exist, even if there are only a few. Add the formatter and analysers in **report** mode, not failing mode. See [tooling](tooling.md) and your [language profile](../languages/README.md).
 
 ## Step 1: survey and write the health file
 
@@ -124,6 +125,34 @@ Turning every analyser rule to "error" on a legacy codebase produces thousands o
 - **New and changed code meets the standard.** Run strict rules on changed files only, or on new folders or assemblies.
 - **Keep a baseline of existing violations** where the tool supports one, and fail only on new ones. Shrink the baseline as hotspots are fixed. Never grow it to get green.
 - **Raise rules from report mode to error one at a time,** once the code meets them.
+
+The rules a ratchet must follow are in [tooling](tooling.md#ratchets).
+
+## Paying down type debt
+
+How to drive casts, non-null assertions and unchecked type claims to zero without changing behaviour. Work upstream: fix the owner's type once, rather than patching every consumer.
+
+1. **Measure.** Count, per file:
+   - casts;
+   - non-null assertions;
+   - unchecked proofs: type predicates, `asserts` functions, raw `JSON.parse` results, state bags of optional fields, and suppressions.
+
+   Commit that as the baseline ledger.
+2. **Cluster by the missing guarantee, not by file.** Group the sites by the fact they assume: "this list is non-empty", "this map covers that key", "this status implies that field", "this payload was validated". One guarantee usually explains dozens of sites.
+3. **Find the owner:** the type or producer that already knows the fact, such as a validator, parser, constructor or builder.
+4. **Encode it there,** as a non-empty list type, a union, a required field or a decoder that returns the constructed value.
+5. **Let producers construct it.** The compiler then shows which downstream assertions are now redundant. Delete them. Where a real residual invariant remains, such as parallel arrays, use a checked read whose message names the invariant.
+6. **Characterise first** for numeric, digest-visible or durable logic. Keep refusal order, error messages and numeric output identical.
+7. **Ratchet.** Run the focused tests and the checks, then lower the ledger and commit.
+
+**Heuristics:**
+
+- **A `!` after `find`, `get` or `[i]`** usually means the collection's type is too weak, not the call site.
+- **A cast after a parse or fetch** means a decoder is missing where the data enters.
+- **`if (x.status === 'done') use(x.result!)`** means a state bag; turn it into a union.
+- **If removing one assertion needs a new one elsewhere, stop.** The guarantee's owner is further upstream.
+
+Language detail: [TypeScript](../languages/typescript.md#construct-dont-assert). In C# the same method applies to the null-forgiving `!` and `as` casts; in Java, to casts and unchecked `Optional.get()`; in Scala, to `asInstanceOf` and `.get`.
 
 ## Brief for an agent
 

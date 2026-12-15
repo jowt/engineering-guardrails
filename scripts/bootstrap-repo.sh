@@ -2,7 +2,9 @@
 # Points one or more repositories at these guardrails without overwriting anything they already have.
 #
 #   scripts/bootstrap-repo.sh [--hooks] [--sonar] <repo> [<repo>...]
+#   scripts/bootstrap-repo.sh [--hooks] [--sonar] --siblings
 #
+#   --siblings  every git repository directly beside this one (a folder with a .git directory or file)
 #   AGENTS.md   created from templates/AGENTS.md, or, if it exists, the guardrails section is added or refreshed
 #   CLAUDE.md   created as "@AGENTS.md", or the line is added if missing
 #   --hooks     copies scripts/hooks/ and .claude/settings.json where absent; reports differing copies, never overwrites
@@ -14,16 +16,25 @@ set -euo pipefail
 GUARDRAILS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 with_hooks=false
 with_sonar=false
+with_siblings=false
 repos=()
 for arg in "$@"; do
     case "$arg" in
         --hooks) with_hooks=true ;;
         --sonar) with_sonar=true ;;
+        --siblings) with_siblings=true ;;
         -*) echo "Unknown option: $arg" >&2; exit 1 ;;
         *) repos+=("$arg") ;;
     esac
 done
-[[ ${#repos[@]} -gt 0 ]] || { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; }
+if $with_siblings; then
+    for dir in "$GUARDRAILS"/../*/; do
+        [[ -e "$dir/.git" && ! "$dir" -ef "$GUARDRAILS" ]] && repos+=("${dir%/}")
+    done
+    [[ ${#repos[@]} -gt 0 ]] || { echo "No git repositories found beside $GUARDRAILS" >&2; exit 1; }
+    echo "Found ${#repos[@]} sibling repositories."
+fi
+[[ ${#repos[@]} -gt 0 ]] || { sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # Relative when the repositories sit near each other (so the link survives a moved parent folder), absolute otherwise.
 relative_path() {
@@ -120,3 +131,5 @@ for repo in "${repos[@]}"; do
     $with_hooks && install_hooks "$repo"
     $with_sonar && copy_if_absent "$GUARDRAILS/templates/sonar-project.properties.template" "$repo/sonar-project.properties" "$repo"
 done
+
+echo "Done: ${#repos[@]} repositories."

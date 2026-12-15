@@ -44,7 +44,7 @@ More: [Readability](guide/readability.md).
 
 - **Use the type system for absence, pending, refused and failed.** Don't use sentinels such as `''`, `-1` or an empty list.
 - **Return expected outcomes as values,** such as a result union. Exceptions are for bugs and the truly exceptional. Never swallow a programming error.
-- **Parse untrusted input at the boundary.** Don't cast to quieten the compiler.
+- **Construct values; don't assert them.** Untrusted input is `unknown` until a decoder builds the typed value. Use no casts and no `!`. When you're tempted to assert, fix the guarantee upstream, in the type that owns it.
 - **Fail closed** at authorisation and safety boundaries.
 - **For anything retried or concurrent, name four things:** its identity, what a duplicate does, what a race does, and what a crash between two steps leaves behind.
 
@@ -74,7 +74,9 @@ More: [Testing](guide/testing.md).
   Fix the seam, then carry on. See [When to step back](workflow/making-a-change.md#when-to-step-back).
 - **Prove it.** Run the repository's check before you say you are done, and report the command and its result. See [Tooling](workflow/tooling.md).
 - **Tangled codebases have their own workflow:** see [Rescuing a codebase](workflow/rescuing-a-codebase.md).
-- **For reviews,** see [Review](workflow/review.md). **For pairing models,** see [Claude and Codex](workflow/claude-and-codex.md).
+- **For reviews,** see [Review](workflow/review.md).
+- **For running several agents,** with lanes, safety and reporting, see [Running agents](workflow/running-agents.md).
+- **For pairing models,** see [Claude and Codex](workflow/claude-and-codex.md).
 
 ## Don't
 

@@ -25,6 +25,15 @@ Docs exist so a newcomer, human or agent, can find their way and understand why 
 
 Add more only when a reader needs it. A small library needs a README and nothing else.
 
+**Update the doc that the change affects, in the same change:**
+
+| What changed | Doc to update |
+|---|---|
+| An API or message contract | The contract itself, and the generated index |
+| Persistence, protocol, ownership or a boundary | Architecture, and a decision record |
+| Alerts or SLOs | Observability docs and runbooks |
+| Deployment behaviour | Operations. If a decision changes deployment, its record names the rollout and rollback. |
+
 **Prefer maps to prose.** A table of programs, a walk through one request, or a generated route index helps a reader more than paragraphs of description.
 
 ## Docs read standalone

@@ -7,6 +7,8 @@ Which tests to write, and how to keep them honest. Choose the cheapest test that
 - [The test kinds](#the-test-kinds)
 - [Rules for every test](#rules-for-every-test)
 - [Rules for agents](#rules-for-agents)
+- [Expected values](#expected-values)
+- [Hermetic tests](#hermetic-tests)
 - [Races and failure paths](#races-and-failure-paths)
 - [Pins and goldens](#pins-and-goldens)
 - [Fakes](#fakes)
@@ -25,7 +27,7 @@ Which tests to write, and how to keep them honest. Choose the cheapest test that
 | **Stack smoke or proof** | That the deployed shape works: images, networking, real queues | A few critical paths on an owned, disposable stack |
 | **Property-based** | An invariant over generated inputs | Parsers, encoders, commutative or idempotent operations, round trips |
 
-Integration tests against a real database or container belong where the fake can't be faithful.
+Integration tests against a real database, queue or HTTP server belong where a fake can't be faithful: serialisation, schema compatibility, idempotency, and retry and timeout behaviour.
 
 ## Rules for every test
 
@@ -33,6 +35,7 @@ Integration tests against a real database or container belong where the fake can
 - **One behaviour per test,** named as a sentence about it: "a stale candidate is refused in both arrival orders".
 - **Assert outcomes, not calls.** Use the real logic, and mock only true externals. A test that mocks every collaborator and counts calls proves the code matches its own mocks.
 - **Leave nothing behind:** no open handles, no shared state, no order dependence. Use unique IDs per test.
+- **Tests meet the production standard:** strict types, and no casts, `any` or `!` in fixtures. Build fixtures with the same constructors production uses, so a fixture can't hold a state production can't make.
 - **A flaky test is a bug.** Investigate a failure; don't rerun it until it passes. If a proof fails on an outcome its contract says is retryable, such as under host load, give it bounded, logged retries and say so.
 
 ## Rules for agents
@@ -46,6 +49,28 @@ These exist because agents break them. Put them in a review prompt too.
 4. **Guard against vacuous proofs.** A "writes nothing" assertion over an empty log passes trivially, and so does a loop over zero cases. Assert that the thing being checked exists.
 5. **Reproduce a reported defect in a test before fixing it.**
 6. **Report evidence, not claims:** give the command you ran and its result. "Byte-equal" means you compared bytes, not parsed JSON.
+
+## Expected values
+
+An expected value must come from somewhere other than the code under test (an independent oracle):
+
+- a hand-calculated worked example;
+- exact arithmetic, for example rationals or big decimals, checking a floating-point result;
+- an invariant or metamorphic property: sorting twice equals sorting once, and scaling the input scales the output;
+- a reviewed golden.
+
+**Never copy the implementation's formula into the test.** It will agree with itself.
+
+**A test that pins source text or structure keeps its intent.** When the code legitimately changes, update the pin to say the same thing about the new code, then plant the forbidden behaviour once to prove it still fails. Never delete or broaden it to pass.
+
+## Hermetic tests
+
+A test that depends on the author's machine passes there and lies everywhere else.
+
+- **Never read git-ignored files:** local config, secrets, runtime state or generated output.
+- **Create temporary data under the system temp directory,** and remove it afterwards.
+- **Build paths so spaces and special characters survive.** In Node, use `fileURLToPath(new URL('./fixtures/a.json', import.meta.url))`, never `new URL(...).pathname`, which percent-encodes spaces.
+- **Make checks against external or retained artifacts opt-in,** behind an environment flag. When they're not enabled, they skip with a stated reason, so they don't pass silently.
 
 ## Races and failure paths
 
@@ -71,7 +96,7 @@ These exist because agents break them. Put them in a review prompt too.
 
 **Coverage is a sensor, not a gate.** Read it to find untested branches in code you changed. Don't chase a percentage: agents meet a target with tests that execute code without asserting anything.
 
-**Mutation testing** ([tools per language](../languages/)) measures whether tests would notice a change. Run it on critical decision code, occasionally or on changed files. Use the surviving mutants as a to-do list, not a score.
+**Mutation testing** ([tools per language](../languages/README.md)) measures whether tests would notice a change. Run it on critical decision code, occasionally or on changed files. Use the surviving mutants as a to-do list, not a score.
 
 ## Layout
 

@@ -57,6 +57,11 @@ Don't read the diff top to bottom. Instead:
 - Was anything split to meet a number?
 - Is a new interface, wrapper or helper hiding anything?
 
+**Authority, money, durable completion and recovery:**
+
+- These need an independent reviewer: a different model or a person. See [running agents](running-agents.md#independent-review).
+- Can a failure lose evidence, corrupt state, report a success that didn't happen, bypass authority, or leave recovery unusable? Each of those is a blocker.
+
 **Tests:**
 
 - Was each new test red before the fix?

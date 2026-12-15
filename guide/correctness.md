@@ -4,21 +4,33 @@ This page covers types, outcomes and errors, trust boundaries, and behaviour und
 
 ## Contents
 
-- [Types](#types)
+- [Types: construct, don't assert](#types-construct-dont-assert)
 - [Absence and outcomes](#absence-and-outcomes)
 - [Errors](#errors)
 - [Trust boundaries](#trust-boundaries)
 - [Retries, timeouts and external calls](#retries-timeouts-and-external-calls)
 - [Concurrency and at-least-once delivery](#concurrency-and-at-least-once-delivery)
+- [Numbers](#numbers)
 - [Configuration](#configuration)
 - [Secrets and sensitive data](#secrets-and-sensitive-data)
 
-## Types
+## Types: construct, don't assert
 
-- **Use the strictest compiler settings the language offers.** Your [language profile](../languages/) lists them.
-- **Never use `any`, or its equivalent:** `object`, `dynamic` or raw `Object`. When the type is truly unknown, use `unknown` and narrow it.
-- **No casts.** A value's type comes from where it is made, or from a parse. Constant assertions such as `as const` are fine.
-- **No non-null assertions.** If something can't be null here, the type should say so. If it can, handle it.
+Every guarantee the type system can't see is a bug whose failure arrives later, somewhere else.
+
+- **Use the strictest compiler settings the language offers,** for tests too. Your language profile lists them: [TypeScript](../languages/typescript.md), [Java](../languages/java.md), [Scala](../languages/scala.md), [C#](../languages/csharp.md).
+- **Never use `any`, or its equivalent:** `object`, `dynamic` or raw `Object`. A truly unknown value is `unknown` only at the point it enters, and a decoder turns it into a typed value straight away.
+- **No casts and no non-null assertions.** A value's type comes from where it is made, or from a parse. Constant assertions such as `as const` are fine.
+- **Fix the guarantee upstream, in the owner's type.** A `!` or cast downstream usually means a producer proved something its type forgot. Some examples:
+  - a list validated as non-empty;
+  - a map known to cover a key;
+  - a status that implies a field.
+
+  Encode the fact where it is known, as a non-empty list type, a union or a required field. Then the downstream assertions disappear.
+- **Validators return what they prove.** A function that checks a draft and returns a `Complete` value is a checked proof. A boolean predicate or an `asserts x is T` function is a claim the compiler takes on trust, so keep them few, tiny and tested.
+- **Required means required.** An option the constructor rejects when it's missing is not optional; make it required in the type.
+- **No result-only generics.** `read<T>(): T` is a cast wearing a type parameter. Make the caller pass the decoder: `read(path, decodeOrder)`.
+- **Moving the debt isn't paying it.** Widening to `unknown`, `as never` or a looser generic to make an error go away only moves it. For an existing codebase full of casts, see [paying down type debt](../workflow/rescuing-a-codebase.md#paying-down-type-debt).
 - **Let the compiler enforce lists.** Write a provider registry as `Record<Provider, Feed>`, not as registration by convention. Write `switch` statements so the compiler rejects a missing case.
 
 ## Absence and outcomes
@@ -89,6 +101,13 @@ Agents write sequences of steps that each look right. The defects live between t
 - **Accept an inherent window when you must,** for example a put that can't be conditional. Document it, pin it with a test, and say what it costs (for example, "at most one extra paid call"). Don't build machinery to hide it.
 
 **Testing these** is in [testing](testing.md#races-and-failure-paths).
+
+## Numbers
+
+- **Document every changed numerical path:** its units, valid range, rounding, boundaries, and what happens when data is missing.
+- **Keep numeric refactors bit-identical** unless the change is intended, and tested as such.
+- **Keep distinct values distinct.** Missing, zero, estimated and observed are not interchangeable.
+- **Give each calculation one owner,** such as integer apportionment or a currency rounding rule, rather than one copy per caller.
 
 ## Configuration
 
